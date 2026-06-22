@@ -1,0 +1,76 @@
+Phần 1 - Phân tích logic
+
+Nguyên nhân người dùng nhận lỗi 403 Forbidden hoặc không được xác thực nằm ở đoạn mã:
+
+if (StringUtils.hasText(jwt) && tokenProvider.validateToken(jwt, null))
+
+Trong Lesson 3, phương thức validateToken() thường được xây dựng như sau:
+
+public boolean validateToken(String token, UserDetails userDetails) {
+    final String username = extractUsername(token);
+
+    return username.equals(userDetails.getUsername())
+            && !isTokenExpired(token);
+}
+
+Phương thức này cần một đối tượng UserDetails để:
+
+Lấy username từ JWT.
+So sánh với username của người dùng trong hệ thống.
+Kiểm tra token còn hạn hay không.
+
+Tuy nhiên trong JwtAuthenticationFilter lại truyền:
+
+tokenProvider.validateToken(jwt, null)
+
+Điều này dẫn đến:
+
+userDetails.getUsername()
+
+không thể thực hiện được vì userDetails = null.
+
+Hậu quả:
+
+validateToken() trả về false, hoặc
+Ném ra NullPointerException.
+
+Khi đó đoạn code phía dưới sẽ không được thực thi:
+
+String username = tokenProvider.getUsernameFromJWT(jwt);
+
+UserDetails userDetails =
+        userDetailsService.loadUserByUsername(username);
+
+và đặc biệt là không thiết lập Authentication vào SecurityContext:
+
+SecurityContextHolder.getContext().setAuthentication(authentication);
+
+Do SecurityContextHolder không chứa thông tin người dùng nên Spring Security xem request là chưa đăng nhập và trả về:
+
+403 Forbidden
+Sai luồng xử lý hiện tại
+Lấy JWT
+    ↓
+validateToken(jwt, null)
+    ↓
+Fail
+    ↓
+Không load UserDetails
+    ↓
+Không tạo Authentication
+    ↓
+403 Forbidden
+Luồng xử lý đúng
+Lấy JWT
+    ↓
+Lấy username từ JWT
+    ↓
+Load UserDetails từ DB
+    ↓
+validateToken(jwt, userDetails)
+    ↓
+Tạo Authentication
+    ↓
+Lưu vào SecurityContextHolder
+    ↓
+Request được xác thực thành công
